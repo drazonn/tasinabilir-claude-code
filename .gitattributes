@@ -1,0 +1,4 @@
+# Windows bat dosyalari oldugu gibi (CRLF) saklansin; git satir sonlarini degistirmesin.
+*.bat -text
+*.md  text
+LICENSE text
