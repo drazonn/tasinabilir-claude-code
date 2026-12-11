@@ -69,6 +69,15 @@ Sürücüyü çıkarınca o bilgisayarda hesabın ve ayarların kalmaz.
 - Kurulum internetten program indirip çalıştırdığı için bazı antivirüsler onu yanlışlıkla
   işaretleyebilir. Kodun tamamı açık: dosyayı Not Defteri ile açıp okuyabilirsin.
 
+## Sorun giderme
+
+- **Kurulum uzun sürüyor:** Git adımı binlerce küçük dosya yazar; yavaş USB belleklerde
+  10–30 dakika sürebilir (ilerleme açılan 7-Zip penceresinde görünür). USB 3 bellek ya da
+  harici SSD çok daha hızlıdır. İndirmeler hız için önce bilgisayarın geçici klasörüne yapılır
+  ve kurulum sonunda oradan silinir.
+- **Kurulum yarıda kesildi:** Dosyayı tekrar çalıştır. Biten kısımlar atlanır, yarım kalan Git
+  otomatik olarak silinip yeniden kurulur; giriş bilgin ve ayarların korunur.
+
 ## Gelişmiş
 
 Belirli bir klasöre kurmak için:

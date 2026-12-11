@@ -21,6 +21,8 @@ exit /b %KOD%
 #    SHA256 ve dijital imza ile doğrulanır.
 #  - PortableGit resmi GitHub sayfasından (git-for-windows) indirilir,
 #    SHA256 ve dijital imza ile doğrulanır.
+#  - İndirmeler hız için önce bilgisayarın geçici klasörüne yapılır, orada
+#    doğrulanır, sonra sürücüye taşınır; geçici dosyalar kurulum sonunda silinir.
 #  - Disk bölümlendirilmez/biçimlendirilmez; sürücüde ClaudeTasinabilir
 #    klasörü açılır. Var olan kurulumda giriş bilgisi ve ayarlar korunur.
 #
@@ -35,6 +37,25 @@ $ProgressPreference    = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 $etkilesimli = -not $env:KURULUM_SESSIZ
+
+# İndirmeler önce bilgisayarın kendi geçici klasörüne (hızlı disk) yapılır, orada doğrulanır,
+# sonra sürücüye tek seferde taşınır. Windows USB belleklerde yazma önbelleğini kapattığı için
+# doğrudan belleğe parça parça indirmek çok yavaş olabiliyor. Geçici klasör sonda silinir.
+$YEREL_TEMP = [IO.Path]::GetTempPath()
+$CURL = Join-Path $env:SystemRoot 'System32\curl.exe'
+function Indir([string]$url, [string]$dosya) {
+    if ((Test-Path $CURL) -and -not $env:KURULUM_CURLSUZ) {
+        $eap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & $CURL -L --fail --retry 3 --retry-delay 2 --progress-bar -o $dosya $url
+        $ok = ($LASTEXITCODE -eq 0) -and (Test-Path $dosya)
+        $ErrorActionPreference = $eap
+        if ($ok) { return }
+        Yaz 'curl ile indirilemedi, başka yöntemle deneniyor...' 'Yellow'
+        Remove-Item $dosya -Force -ErrorAction SilentlyContinue
+    }
+    (New-Object Net.WebClient).DownloadFile($url, $dosya)
+}
 
 function Yaz([string]$m, [string]$renk = 'Gray') { Write-Host $m -ForegroundColor $renk }
 function Baslik([string]$m) { Write-Host ''; Write-Host "== $m ==" -ForegroundColor Cyan }
@@ -72,6 +93,7 @@ set "HOME=%R%\home"
 set "USERPROFILE=%R%\home"
 set "APPDATA=%R%\home\AppData\Roaming"
 set "LOCALAPPDATA=%R%\home\AppData\Local"
+if not defined TASINABILIR_YEREL_TEMP set "TASINABILIR_YEREL_TEMP=%TEMP%"
 set "TEMP=%R%\temp"
 set "TMP=%R%\temp"
 set "CLAUDE_CONFIG_DIR=%R%\home\.claude"
@@ -154,9 +176,13 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::S
 $R    = Split-Path -Parent $PSScriptRoot
 $bin  = Join-Path $R 'bin\claude.exe'
 $old  = Join-Path $R 'bin\claude-eski.exe'
-$tmp  = Join-Path $R 'temp\claude-yeni.exe'
 $base = 'https://downloads.claude.ai/claude-code-releases'
 $plat = 'win32-x64'   # x64 surumu ARM Windows'ta da calisir; surucu her bilgisayarda acilsin
+$curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+# Once bilgisayarin hizli diskine indir, dogrula, sonra surucuye tasi (USB bellekte cok daha hizli).
+$yerel = $env:TASINABILIR_YEREL_TEMP
+if (-not $yerel -or -not (Test-Path $yerel)) { $yerel = Join-Path $R 'temp' }
+$tmp  = Join-Path $yerel ('claude-yeni-' + [guid]::NewGuid().ToString('N') + '.exe')
 
 try {
     $cur = ((& $bin --version) -split ' ')[0]
@@ -171,11 +197,20 @@ try {
 
     New-Item -ItemType Directory -Force (Split-Path $tmp) | Out-Null
     Write-Host 'Indiriliyor (yaklasik 300 MB)...'
-    Invoke-WebRequest "$base/$ver/$plat/claude.exe" -OutFile $tmp -UseBasicParsing
+    $ok = $false
+    if (Test-Path $curl) {
+        $eap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & $curl -L --fail --retry 3 --retry-delay 2 --progress-bar -o $tmp "$base/$ver/$plat/claude.exe"
+        $ok = ($LASTEXITCODE -eq 0) -and (Test-Path $tmp)
+        $ErrorActionPreference = $eap
+    }
+    if (-not $ok) { (New-Object Net.WebClient).DownloadFile("$base/$ver/$plat/claude.exe", $tmp) }
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sum) {
         throw 'Indirilen dosya dogrulanamadi; hicbir sey degistirilmedi.'
     }
 
+    Write-Host 'Surucuye kopyalaniyor...'
     if (Test-Path $old) { Remove-Item $old -Force }
     Move-Item $bin $old
     Move-Item $tmp $bin
@@ -299,10 +334,12 @@ try {
     Yaz '  - PortableGit  (yaklaşık 65 MB)   kaynak: github.com/git-for-windows'
     if (-not (Sor 'Devam edilsin mi?')) { Yaz 'İptal edildi, hiçbir şey değiştirilmedi.' 'Yellow'; return }
 
-    foreach ($d in 'bin','araclar','calisma','home\.claude','home\AppData\Roaming','home\AppData\Local','temp\kurulum') {
+    foreach ($d in 'bin','araclar','calisma','home\.claude','home\AppData\Roaming','home\AppData\Local','temp') {
         New-Item -ItemType Directory -Force (Join-Path $hedef $d) | Out-Null
     }
-    $tmpdir = Join-Path $hedef 'temp\kurulum'
+    # İndirme klasörü bilgisayarın geçici klasöründe; kurulum bitince (hata olsa da) silinir.
+    $tmpdir = Join-Path $YEREL_TEMP ('tasinabilir-claude-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force $tmpdir | Out-Null
 
     # Kurulum sırasında da her şey sürücüye yazılsın
     $env:HOME = Join-Path $hedef 'home'
@@ -327,12 +364,13 @@ try {
     } else {
         $sum = (Invoke-RestMethod "$base/$ver/manifest.json").platforms.'win32-x64'.checksum
         if (-not $sum) { throw 'Claude Code doğrulama bilgisi alınamadı.' }
-        Yaz "Claude Code $ver indiriliyor (yaklaşık 300 MB, biraz sürebilir)..."
+        Yaz "Claude Code $ver indiriliyor (yaklaşık 300 MB)..."
         $yeni = Join-Path $tmpdir 'claude.exe'
-        Invoke-WebRequest "$base/$ver/win32-x64/claude.exe" -OutFile $yeni -UseBasicParsing
+        Indir "$base/$ver/win32-x64/claude.exe" $yeni
         if ((Get-FileHash $yeni -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sum) { throw 'İndirilen Claude Code dosyası doğrulanamadı (SHA256 tutmuyor).' }
         $imza = Get-AuthenticodeSignature $yeni
         if ($imza.Status -ne 'Valid' -or $imza.SignerCertificate.Subject -notmatch 'Anthropic') { throw 'Claude Code dosyasının dijital imzası geçerli değil.' }
+        Yaz 'Doğrulandı, sürücüye kopyalanıyor...'
         try {
             if (Test-Path $bin) { Remove-Item $bin -Force }
             Move-Item $yeni $bin
@@ -343,9 +381,14 @@ try {
     # --- 2/4 PortableGit ---
     Baslik '2/4 Taşınabilir Git'
     $gitDir = Join-Path $hedef 'git'
-    if (Test-Path (Join-Path $gitDir 'bin\bash.exe')) {
+    $gitTamam = Join-Path $gitDir '.kurulum-tamam'
+    if (Test-Path $gitTamam) {
         Yaz 'Git zaten kurulu, atlanıyor.' 'Green'
     } else {
+        if (Test-Path $gitDir) {
+            Yaz 'Yarım kalmış ya da eski bir Git klasörü bulundu; silinip yeniden kurulacak.' 'Yellow'
+            Remove-Item $gitDir -Recurse -Force
+        }
         $rel = Invoke-RestMethod 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers @{ 'User-Agent' = 'tasinabilir-claude-kurulum' }
         $asset = $rel.assets | Where-Object { $_.name -match '^PortableGit-.*-64-bit\.7z\.exe$' } | Select-Object -First 1
         if (-not $asset) { throw 'PortableGit dosyası bulunamadı.' }
@@ -358,12 +401,15 @@ try {
         if (-not $gsum) { throw 'PortableGit doğrulama bilgisi bulunamadı.' }
         Yaz "$($asset.name) indiriliyor ($([math]::Round($asset.size/1MB)) MB)..."
         $gexe = Join-Path $tmpdir $asset.name
-        Invoke-WebRequest $asset.browser_download_url -OutFile $gexe -UseBasicParsing
+        Indir $asset.browser_download_url $gexe
         if ((Get-FileHash $gexe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $gsum) { throw 'İndirilen PortableGit dosyası doğrulanamadı (SHA256 tutmuyor).' }
         if ((Get-AuthenticodeSignature $gexe).Status -ne 'Valid') { throw 'PortableGit dosyasının dijital imzası geçerli değil.' }
-        Yaz 'Açılıyor...'
+        Yaz 'Doğrulandı, sürücüye açılıyor...'
+        Yaz 'Binlerce küçük dosya yazılır: yavaş USB belleklerde 10-30 dakika sürebilir.' 'DarkGray'
+        Yaz 'İlerlemeyi açılan 7-Zip penceresinde görebilirsin. Bu sırada pencereleri kapatma.' 'DarkGray'
         $p = Start-Process -FilePath $gexe -ArgumentList "-o`"$gitDir`"", '-y' -Wait -PassThru
         if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $gitDir 'bin\bash.exe'))) { throw 'PortableGit açılamadı.' }
+        [IO.File]::WriteAllText($gitTamam, "$($rel.tag_name)`r`n")
         Yaz "Git $($rel.tag_name) kuruldu; SHA256 ve imza doğrulandı." 'Green'
     }
 
