@@ -57,6 +57,74 @@ function Indir([string]$url, [string]$dosya) {
     (New-Object Net.WebClient).DownloadFile($url, $dosya)
 }
 
+function SureYaz([double]$sn) {
+    if ($sn -lt 60) { return ('{0} sn' -f [int][math]::Ceiling($sn)) }
+    return ('{0} dk {1} sn' -f [int][math]::Floor($sn / 60), ([int][math]::Floor($sn) % 60))
+}
+function IlerlemeCiz([long]$bitti, [long]$toplam, [datetime]$bas, [int]$tamam, [int]$sayi) {
+    if ($toplam -gt 0) { $oran = [math]::Min(1.0, $bitti / $toplam) } else { $oran = 1.0 }
+    # Çok sayıda küçük dosyada süreyi dosya sayısı belirler; ikisinin ortalaması daha doğru tahmin verir.
+    if ($sayi -gt 1) { $oran = ($oran + $tamam / $sayi) / 2 }
+    $dolu = [int][math]::Floor($oran * 30)
+    $s = '  [' + ('#' * $dolu) + ('-' * (30 - $dolu)) + ']' + (' {0,3}%  {1}/{2} MB' -f [int][math]::Floor($oran * 100), [int][math]::Round($bitti / 1MB), [int][math]::Round($toplam / 1MB))
+    if ($sayi -gt 1) { $s += "  $tamam/$sayi dosya" }
+    $sn = ((Get-Date) - $bas).TotalSeconds
+    if ($sn -gt 1) { $s += ('  {0:0.0} MB/sn' -f ($bitti / 1MB / $sn)) }
+    if ($sn -gt 3 -and $oran -gt 0.01 -and $oran -lt 1) { $s += '  kalan ~' + (SureYaz ($sn * (1 - $oran) / $oran)) }
+    $w = 0; try { $w = [Console]::WindowWidth - 1 } catch {}
+    if ($w -gt 20 -and $s.Length -gt $w) { $s = $s.Substring(0, $w) }
+    Write-Host ("`r" + $s.PadRight([math]::Max($w, $s.Length))) -NoNewline
+}
+# Bir dosyayı ya da klasörün tamamını ilerleme çubuğu göstererek kopyalar.
+function Kopyala([string]$kaynak, [string]$hedef) {
+    $isler = New-Object System.Collections.Generic.List[object]
+    $toplam = 0L
+    if (Test-Path -LiteralPath $kaynak -PathType Leaf) {
+        $l = (Get-Item -LiteralPath $kaynak).Length
+        $isler.Add(@($kaynak, $hedef, $l)); $toplam = $l
+    } else {
+        $kok = [IO.Path]::GetFullPath($kaynak).TrimEnd('\')
+        [void][IO.Directory]::CreateDirectory($hedef)
+        foreach ($k in [IO.Directory]::EnumerateDirectories($kok, '*', 'AllDirectories')) {
+            [void][IO.Directory]::CreateDirectory($hedef + $k.Substring($kok.Length))
+        }
+        foreach ($f in [IO.Directory]::EnumerateFiles($kok, '*', 'AllDirectories')) {
+            $l = (New-Object IO.FileInfo $f).Length
+            $isler.Add(@($f, ($hedef + $f.Substring($kok.Length)), $l)); $toplam += $l
+        }
+    }
+    $tampon = New-Object byte[] (4MB)
+    $bitti = 0L; $tamam = 0; $bas = Get-Date; $son = [datetime]::MinValue
+    IlerlemeCiz 0 $toplam $bas 0 $isler.Count
+    foreach ($is in $isler) {
+        $g = New-Object IO.FileStream($is[0], [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read, 65536)
+        try {
+            $c = New-Object IO.FileStream($is[1], [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None, 65536)
+            try {
+                while (($n = $g.Read($tampon, 0, $tampon.Length)) -gt 0) {
+                    $c.Write($tampon, 0, $n)
+                    $bitti += $n
+                    if (((Get-Date) - $son).TotalMilliseconds -ge 250) { IlerlemeCiz $bitti $toplam $bas $tamam $isler.Count; $son = Get-Date }
+                }
+            } finally { $c.Dispose() }
+        } finally { $g.Dispose() }
+        [IO.File]::SetLastWriteTimeUtc($is[1], [IO.File]::GetLastWriteTimeUtc($is[0]))
+        $tamam++
+        if (((Get-Date) - $son).TotalMilliseconds -ge 250) { IlerlemeCiz $bitti $toplam $bas $tamam $isler.Count; $son = Get-Date }
+    }
+    IlerlemeCiz $toplam $toplam $bas $isler.Count $isler.Count
+    Write-Host ''
+}
+# Aynı diskteyse anında taşır; başka diske ilerleme çubuğuyla kopyalar, sonra kaynağı siler.
+function Tasi([string]$kaynak, [string]$hedef) {
+    if ([IO.Path]::GetPathRoot([IO.Path]::GetFullPath($kaynak)) -eq [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($hedef))) {
+        Move-Item -LiteralPath $kaynak -Destination $hedef
+        return
+    }
+    Kopyala $kaynak $hedef
+    Remove-Item -LiteralPath $kaynak -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 function Yaz([string]$m, [string]$renk = 'Gray') { Write-Host $m -ForegroundColor $renk }
 function Baslik([string]$m) { Write-Host ''; Write-Host "== $m ==" -ForegroundColor Cyan }
 function Sor([string]$soru) {
@@ -183,6 +251,31 @@ $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
 $yerel = $env:TASINABILIR_YEREL_TEMP
 if (-not $yerel -or -not (Test-Path $yerel)) { $yerel = Join-Path $R 'temp' }
 $tmp  = Join-Path $yerel ('claude-yeni-' + [guid]::NewGuid().ToString('N') + '.exe')
+$yeni = "$bin.yeni"
+
+# Dosyayi ilerleme cubugu gostererek kopyalar.
+function Kopyala([string]$k, [string]$h) {
+    $g = [IO.File]::OpenRead($k)
+    try {
+        $c = [IO.File]::Create($h)
+        try {
+            $buf = New-Object byte[] (4MB)
+            $top = $g.Length; $bit = 0L; $bas = Get-Date; $son = [datetime]::MinValue
+            while (($n = $g.Read($buf, 0, $buf.Length)) -gt 0) {
+                $c.Write($buf, 0, $n); $bit += $n
+                if (((Get-Date) - $son).TotalMilliseconds -ge 250 -or $bit -eq $top) {
+                    $son = Get-Date; $o = $bit / $top; $d = [int][math]::Floor($o * 30)
+                    $s = '  [' + ('#' * $d) + ('-' * (30 - $d)) + ']' + (' {0,3}%  {1}/{2} MB' -f [int][math]::Floor($o * 100), [int][math]::Round($bit / 1MB), [int][math]::Round($top / 1MB))
+                    $sn = ((Get-Date) - $bas).TotalSeconds
+                    if ($sn -gt 1) { $s += ('  {0:0.0} MB/sn' -f ($bit / 1MB / $sn)) }
+                    if ($sn -gt 3 -and $o -gt 0.01 -and $o -lt 1) { $s += ('  kalan ~{0} sn' -f [int][math]::Ceiling($sn * (1 - $o) / $o)) }
+                    Write-Host ("`r" + $s + '          ') -NoNewline
+                }
+            }
+        } finally { $c.Dispose() }
+    } finally { $g.Dispose() }
+    Write-Host ''
+}
 
 try {
     $cur = ((& $bin --version) -split ' ')[0]
@@ -211,9 +304,10 @@ try {
     }
 
     Write-Host 'Surucuye kopyalaniyor...'
+    if ([IO.Path]::GetPathRoot($tmp) -eq [IO.Path]::GetPathRoot($bin)) { Move-Item $tmp $yeni -Force } else { Kopyala $tmp $yeni }
     if (Test-Path $old) { Remove-Item $old -Force }
     Move-Item $bin $old
-    Move-Item $tmp $bin
+    Move-Item $yeni $bin
     Write-Host "Guncellendi: $cur -> $ver   (eski surum bin\claude-eski.exe olarak duruyor)"
 }
 catch {
@@ -222,6 +316,7 @@ catch {
 }
 finally {
     if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+    if (Test-Path $yeni) { Remove-Item $yeni -Force -ErrorAction SilentlyContinue }
 }
 '@
 
@@ -338,7 +433,15 @@ try {
         New-Item -ItemType Directory -Force (Join-Path $hedef $d) | Out-Null
     }
     # İndirme klasörü bilgisayarın geçici klasöründe; kurulum bitince (hata olsa da) silinir.
-    $tmpdir = Join-Path $YEREL_TEMP ('tasinabilir-claude-' + [guid]::NewGuid().ToString('N'))
+    # Bilgisayarda yer azsa (yaklaşık 1 GB gerekir) sürücünün kendi temp klasörü kullanılır.
+    $yerelBos = 0L
+    try { $yerelBos = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($YEREL_TEMP))).AvailableFreeSpace } catch {}
+    if ($yerelBos -ge 1.5GB) {
+        $tmpdir = Join-Path $YEREL_TEMP ('tasinabilir-claude-' + [guid]::NewGuid().ToString('N'))
+    } else {
+        Yaz 'Bilgisayarda geçici dosyalar için yeterli yer yok; doğrudan sürücüye indirilecek (daha yavaş).' 'Yellow'
+        $tmpdir = Join-Path $hedef 'temp\kurulum'
+    }
     New-Item -ItemType Directory -Force $tmpdir | Out-Null
 
     # Kurulum sırasında da her şey sürücüye yazılsın
@@ -371,10 +474,15 @@ try {
         $imza = Get-AuthenticodeSignature $yeni
         if ($imza.Status -ne 'Valid' -or $imza.SignerCertificate.Subject -notmatch 'Anthropic') { throw 'Claude Code dosyasının dijital imzası geçerli değil.' }
         Yaz 'Doğrulandı, sürücüye kopyalanıyor...'
+        $binYeni = "$bin.yeni"
+        Tasi $yeni $binYeni
         try {
             if (Test-Path $bin) { Remove-Item $bin -Force }
-            Move-Item $yeni $bin
-        } catch { throw 'Eski claude.exe değiştirilemedi. Claude Code açıksa kapatıp kurulumu tekrar çalıştır.' }
+            Move-Item $binYeni $bin
+        } catch {
+            Remove-Item $binYeni -Force -ErrorAction SilentlyContinue
+            throw 'Eski claude.exe değiştirilemedi. Claude Code açıksa kapatıp kurulumu tekrar çalıştır.'
+        }
         Yaz "Claude Code $ver indirildi; SHA256 ve Anthropic imzası doğrulandı." 'Green'
     }
 
@@ -404,11 +512,14 @@ try {
         Indir $asset.browser_download_url $gexe
         if ((Get-FileHash $gexe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $gsum) { throw 'İndirilen PortableGit dosyası doğrulanamadı (SHA256 tutmuyor).' }
         if ((Get-AuthenticodeSignature $gexe).Status -ne 'Valid') { throw 'PortableGit dosyasının dijital imzası geçerli değil.' }
-        Yaz 'Doğrulandı, sürücüye açılıyor...'
-        Yaz 'Binlerce küçük dosya yazılır: yavaş USB belleklerde 10-30 dakika sürebilir.' 'DarkGray'
-        Yaz 'İlerlemeyi açılan 7-Zip penceresinde görebilirsin. Bu sırada pencereleri kapatma.' 'DarkGray'
-        $p = Start-Process -FilePath $gexe -ArgumentList "-o`"$gitDir`"", '-y' -Wait -PassThru
-        if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $gitDir 'bin\bash.exe'))) { throw 'PortableGit açılamadı.' }
+        Yaz 'Doğrulandı, açılıyor (yaklaşık 1 dakika, 7-Zip penceresi açılır)...'
+        $gitAcik = Join-Path $tmpdir 'git'
+        $p = Start-Process -FilePath $gexe -ArgumentList "-o`"$gitAcik`"", '-y' -Wait -PassThru
+        if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $gitAcik 'bin\bash.exe'))) { throw 'PortableGit açılamadı.' }
+        Remove-Item $gexe -Force -ErrorAction SilentlyContinue
+        Yaz 'Sürücüye kopyalanıyor. Binlerce küçük dosya var: yavaş USB belleklerde 10-30 dakika sürebilir.'
+        Tasi $gitAcik $gitDir
+        if (-not (Test-Path (Join-Path $gitDir 'bin\bash.exe'))) { throw 'Git sürücüye kopyalanamadı.' }
         [IO.File]::WriteAllText($gitTamam, "$($rel.tag_name)`r`n")
         Yaz "Git $($rel.tag_name) kuruldu; SHA256 ve imza doğrulandı." 'Green'
     }
