@@ -50,6 +50,24 @@ $VT = $false
 try { $VT = [bool]$Host.UI.SupportsVirtualTerminal -and -not [Console]::IsOutputRedirected } catch {}
 function Renk([int]$r, [int]$g, [int]$b) { "$E[38;2;$r;$g;${b}m" }
 
+# Bazı terminallerde (ör. Windows Terminal) curl gibi bir program çalışınca renk kodlarının
+# işlenmesi kapanabiliyor; o zaman kodlar ekrana "←[38;2..." diye düz yazı olarak düşer.
+# Her renkli yazıdan önce bu ayar yeniden açılır.
+$vtAyar = $false
+if ($VT) {
+    try {
+        Add-Type -Namespace PouchMonkey -Name Konsol -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int n); [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m); [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);'
+        $vtAyar = $true
+    } catch {}
+}
+function VtAc {
+    if (-not $vtAyar) { return }
+    try {
+        $h = [PouchMonkey.Konsol]::GetStdHandle(-11); $m = [uint32]0
+        if ([PouchMonkey.Konsol]::GetConsoleMode($h, [ref]$m) -and -not ($m -band 4)) { [void][PouchMonkey.Konsol]::SetConsoleMode($h, ($m -bor 4)) }
+    } catch {}
+}
+
 # Dönen muz: 36 kare (her biri 10 derece), 13 satır x 28 sütun. Bir kez hesaplanıp
 # buraya düz metin olarak kondu. Parlaklık sırası ".,-~:;=!*#$@" (koyudan açığa);
 # uç ve sap aynı sırayla "abcdefghijkl" harfleriyle işaretli, kahverengi çizilir.
@@ -583,12 +601,14 @@ $YAZI_SUTUN = $MUZ_SUTUN + $MUZ_GEN + 3
 $MESAJ_RENK = @{ '+' = @(80, 250, 123, 'Green'); '*' = @(90, 200, 255, 'Cyan'); '!' = @(255, 200, 60, 'Yellow'); 'x' = @(255, 85, 85, 'Red') }
 function Mesaj([string]$t, [string]$m) {
     $r = $MESAJ_RENK[$t]
+    VtAc
     if ($VT) { Write-Host (' ' + (Renk $r[0] $r[1] $r[2]) + "[$t]" + $R0 + ' ' + $m) }
     else { Write-Host " [$t] " -ForegroundColor $r[3] -NoNewline; Write-Host $m }
 }
 function Baslik([string]$m) {
     Write-Host ''
     $cizgi = '═' * [math]::Max(3, 40 - $m.Length)
+    VtAc
     if ($VT) { $c = Renk 90 200 255; Write-Host (" $c══[ $R0$m$c ]$cizgi$R0") }
     else { Write-Host " ══[ $m ]$cizgi" -ForegroundColor Cyan }
 }
@@ -639,38 +659,20 @@ function MuzKareleri {
     $liste.ToArray()
 }
 
-# Muz arka planda döner; kurulum adımları onu beklemez.
-$animDurum = [hashtable]::Synchronized(@{ Calis = $true })
-$animPs = $null
-$animIs = $null
-function AnimasyonBaslat {
+# Muz açılışta bir tur döner (yaklaşık 2 saniye), sonra yandan görünüşte durur.
+function MuzDondur {
     $kareler = MuzKareleri
-    $rs = [runspacefactory]::CreateRunspace(); $rs.Open()
-    $script:animPs = [powershell]::Create(); $script:animPs.Runspace = $rs
-    [void]$script:animPs.AddScript({
-        param($durum, $kareler)
-        $out = [Console]::OpenStandardOutput()
-        $i = 0
-        while ($durum.Calis) {
-            $b = $kareler[$i % $kareler.Count]
-            $out.Write($b, 0, $b.Length); $out.Flush()
-            $i++
-            Start-Sleep -Milliseconds 90
-        }
-    }).AddArgument($animDurum).AddArgument($kareler)
-    $script:animIs = $script:animPs.BeginInvoke()
-}
-function AnimasyonDurdur {
-    if ($script:animPs) {
-        $animDurum.Calis = $false
-        try { [void]$script:animPs.EndInvoke($script:animIs) } catch {}
-        try { $script:animPs.Runspace.Close(); $script:animPs.Dispose() } catch {}
-        $script:animPs = $null
+    $out = [Console]::OpenStandardOutput()
+    foreach ($i in (@(0..($kareler.Count - 1)) + 0)) {
+        $b = $kareler[$i]
+        $out.Write($b, 0, $b.Length); $out.Flush()
+        Start-Sleep -Milliseconds 55
     }
 }
 
-# Başlığı çizer; pencere uygunsa onu en üstte sabitler ve muzu döndürür.
+# Başlığı çizer; pencere uygunsa onu en üstte sabitler ve muzu bir tur döndürür.
 function EkranAc {
+    VtAc
     if ($VT -and $etkilesimli) {
         if ([Console]::WindowWidth -lt 100 -or [Console]::WindowHeight -lt 34) {
             try { [Console]::SetWindowSize([math]::Min(120, [Console]::LargestWindowWidth), [math]::Min(38, [Console]::LargestWindowHeight)) } catch {}
@@ -687,7 +689,7 @@ function EkranAc {
             Write-Host ((Renk 60 60 60) + ('─' * ([Console]::WindowWidth - 1)) + $R0)
             Write-Host ("$E[{0};{1}r$E[{0};1H" -f ($yazi.Count + 3), [Console]::WindowHeight) -NoNewline
             $script:sabitBaslik = $true
-            AnimasyonBaslat
+            MuzDondur
             return
         }
     }
@@ -696,13 +698,13 @@ function EkranAc {
     Write-Host '  POUCH MONKEY  -  taşınabilir Claude Code kurulumu' -ForegroundColor Green
     Write-Host '  Punch''ın anısına' -ForegroundColor Magenta
 }
-# Muzu durdurur, sabit alanı kaldırır; ekrandaki yazılar yerinde kalır.
+# Sabit alanı kaldırır; ekrandaki yazılar yerinde kalır.
 # Önce altta iki boş satır açılır: sonra gelen "bir tuşa basın" satırı tüm ekranı
 # kaydırıp logonun üst satırını silmesin.
 $sabitBaslik = $false
 function EkranKapat {
-    AnimasyonDurdur
     if ($script:sabitBaslik) {
+        VtAc
         Write-Host ''; Write-Host ''
         Write-Host "$E[2A$($E)7$E[r$($E)8$R0$E[?25h" -NoNewline
         $script:sabitBaslik = $false
@@ -745,6 +747,7 @@ function IlerlemeCiz([long]$bitti, [long]$toplam, [datetime]$bas, [int]$tamam, [
     if ($VT) { $cubuk = '  ' + (Renk 80 250 123) + ('█' * $dolu) + (Renk 60 60 60) + ('░' * (30 - $dolu)) + $R0; $cubukGen = 32 }
     else { $cubuk = '  [' + ('#' * $dolu) + ('-' * (30 - $dolu)) + ']'; $cubukGen = 34 }
     $w = 0; try { $w = [Console]::WindowWidth - 1 } catch {}
+    VtAc
     if ($w -gt 40 -and ($cubukGen + $s.Length) -gt $w) { $s = $s.Substring(0, $w - $cubukGen) }
     Write-Host ("`r" + $cubuk + $s + (' ' * [math]::Max(0, $w - $cubukGen - $s.Length))) -NoNewline
 }
