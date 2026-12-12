@@ -1,7 +1,7 @@
-<# : Tasinabilir Claude Code - tek dosyalik kurulum (batch + PowerShell)
+<# : Pouch Monkey - tasinabilir Claude Code, tek dosyalik kurulum (batch + PowerShell)
 @echo off
 setlocal
-title Tasinabilir Claude Code - Kurulum
+title Pouch Monkey - Kurulum
 set "KURULUM_DOSYA=%~f0"
 set "KURULUM_HEDEF_ARG=%~1"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=[IO.File]::ReadAllText($env:KURULUM_DOSYA,[Text.Encoding]::UTF8); & ([ScriptBlock]::Create($s))"
@@ -11,7 +11,7 @@ exit /b %KOD%
 #>
 
 # =============================================================================
-#  TAŞINABİLİR CLAUDE CODE - KURULUM
+#  POUCH MONKEY - TAŞINABİLİR CLAUDE CODE KURULUMU   (Punch'ın anısına)
 #
 #  Claude Code'u bir USB belleğe / harici diske taşınabilir şekilde kurar.
 #  Taktığın her Windows bilgisayarda kendi Claude hesabınla çalışır; program,
@@ -38,6 +38,677 @@ try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::S
 
 $etkilesimli = -not $env:KURULUM_SESSIZ
 
+# ----------------------------------------------------------------------------
+#  Pouch Monkey ekranı (Punch'ın anısına)
+#  Üstte sabit duran başlık ve köşede dönen 3D bir muz. Renkli çizim yalnızca
+#  destekleyen pencerelerde açılır; eski konsolda, dar pencerede ya da çıktı
+#  dosyaya yönlendirilmişse sade yazı kullanılır.
+# ----------------------------------------------------------------------------
+$E  = [char]27
+$R0 = "$E[0m"
+$VT = $false
+try { $VT = [bool]$Host.UI.SupportsVirtualTerminal -and -not [Console]::IsOutputRedirected } catch {}
+function Renk([int]$r, [int]$g, [int]$b) { "$E[38;2;$r;$g;${b}m" }
+
+# Dönen muz: 36 kare (her biri 10 derece), 13 satır x 28 sütun. Bir kez hesaplanıp
+# buraya düz metin olarak kondu. Parlaklık sırası ".,-~:;=!*#$@" (koyudan açığa);
+# uç ve sap aynı sırayla "abcdefghijkl" harfleriyle işaretli, kahverengi çizilir.
+$MUZ = @'
+                            
+                            
+                            
+                            
+                            
+                            
+                       kk   
+    #$$###;       $@@@$#:   
+    !!*##$$$$$$$$$$$#!=:-   
+     !!!!!!!*!!!!===;::~    
+      .;========;;:::-.     
+          .-~----..         
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+                      @@if  
+     $$$#;       #@@@@#!:   
+     *#$$$@@@@@@@$$#*!;;~   
+     !!!****#***!==;;;;-    
+      :=!!!========:~.      
+         .,~~~--,..         
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                       lif  
+                    #@@#=   
+      $#         @@@@*!=:   
+     *$@@@@@@@@@$$#*==;;.   
+     !!**####***!=;;;=~.    
+      ;!!!!==!===;;:-.      
+         .~:~~~-...         
+                            
+~
+                            
+                            
+                            
+                            
+                       ll   
+                      kjg   
+                   @@$!!~   
+                @@@$*==;,   
+      #@@@@@@@@$$#!==;=-    
+      =!#@@$@**!!===;:.     
+       =!!===!===;:-..      
+         ~:~~~~-...         
+                            
+~
+                            
+                            
+                            
+                            
+                      kie   
+                    @$ig    
+                  @$#!!:    
+               @@$#*===-    
+       @@@@@@@@$#*===;-.    
+       !@@$@@*!!===;~..     
+       =!!!!==!=;;~..       
+         ~::~~-,..          
+                            
+~
+                            
+                            
+                            
+                      k     
+                     hhb    
+                  $$*!;     
+                $$#*==:     
+              @$#*!!=;,     
+        @@@@@$##!!==:-.     
+        $@@$$$!!=;;~..      
+        ;#=!!==;:~..        
+         -:::~-,..          
+                            
+~
+                            
+                            
+                            
+                    ih      
+                   khf      
+                 $*!=-      
+               $#*!!=,      
+             $##*!!=~.      
+          @@$$*!!==~..      
+         $$$$!!=;:~..       
+         ##!!=;:~,..        
+          :::--...          
+                            
+~
+                            
+                            
+                            
+                  ih        
+                iiie        
+               #*!=~.       
+              #*!!=~.       
+             #*!==:-.       
+           ##!!=;:-.        
+          ##*!=::,..        
+          #*=;:~,..         
+           :~-,..           
+                            
+~
+                            
+                            
+                            
+                hg          
+              hiif          
+             **!=:-         
+            **!!=:-         
+            *!==;~,         
+           *!=;;~-.         
+           *=;::,,.         
+           =;~~,..          
+           ~--...           
+                            
+~
+                            
+                            
+              h             
+             ihc            
+             !;;            
+            *!;:-           
+           !!!;:~.          
+           !==:~-.          
+           =;;~-,.          
+           ;;:-,,.          
+           ::~,...          
+            -,...           
+                            
+~
+                            
+                            
+                            
+           ih               
+           hffa             
+          !=;:~.            
+          !=;:~-.           
+          ==::~-.           
+          ;;:~~-..          
+          ;:~--,..          
+           ~~-,...          
+            ,,....          
+                            
+~
+                            
+                            
+                            
+         hh                 
+         igfa               
+        =!=;:-              
+        ===;:~,             
+        ==;::~-,            
+         ;;::~-,,-          
+         ::~~--,,--         
+          ~--,,,..,         
+            ,.....          
+                            
+~
+                            
+                            
+                            
+       hh                   
+       ihf                  
+       !==;~                
+       ==;;:~-              
+       ==;;::~~~            
+       :;;:::~~~~:#         
+        ~~~~~~--~~~~        
+         ------,,,-,        
+           ........         
+                            
+~
+                            
+                            
+                            
+      g                     
+     hii                    
+      !!=;~                 
+      !===;:~               
+      ====;;:::             
+      :;;;;::::::=**!       
+       ~~::::~~::::;:       
+         ----~---,,~.       
+           .........        
+                            
+~
+                            
+                            
+                            
+                            
+    iig                     
+     ii=:                   
+     !!!==;                 
+     =!====;;;              
+     :;==;;;;;;==!***=      
+      -~:;;;::::;;;=;,      
+        ,-~~~~~~----,.      
+           ...,,,...        
+                            
+~
+                            
+                            
+                            
+                            
+    he                      
+    iid                     
+    !**!!=                  
+    =!!!!!!!!               
+     =!=====!!!!!****!:     
+      :;==;;;;;;!=!!:-.     
+       ,-~::::::~~~~-,      
+          ...,,,,,..        
+                            
+~
+                            
+                            
+                            
+                            
+                            
+   ijg                      
+    ***!-                   
+    !!******         @@     
+    ;!==!!!*****#####*=-    
+     ~=============;:~-,    
+       ,:;;;;;:;::~~~~.     
+          ..,,---,..        
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+   jj**                     
+    *#####*=       $@@@#    
+    !!!**######$$$$##*=~    
+     =!!====!!!!!==;;~~~    
+       ~;;===;;;;;:::-.     
+          ..,---,,..        
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+    kj                      
+    #$$###;       $@@@$#:   
+    !!*##$$$$$$$$$$$#!=:-   
+     !!!!!!!*!!!!===;::~    
+      .;========;;:::-.     
+          .-~----..         
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+    kk                @@    
+    j$$$#;       #@@@@#!:   
+     *#$$$@@@@@@@$$#*!;;~   
+     !!!****#***!==;;;;-    
+      :=!!!========:~.      
+         .,~~~--,..         
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+                    #@@#=   
+     i$#         @@@@*!=:   
+     *$@@@@@@@@@$$#*==;;.   
+     !!**####***!=;;;=~.    
+      ;!!!!==!===;;:-.      
+         .~:~~~-...         
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+                   @@$!!~   
+      ll        @@@$*==;,   
+      #@@@@@@@@$$#!==;=-    
+      =!#@@$@**!!===;:.     
+       =!!===!===;:-..      
+         ~:~~~~-...         
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                    @$ig    
+                  @$#!!:    
+       lk      @@$#*===-    
+       @@@@@@@@$#*===;-.    
+       !@@$@@*!!===;~..     
+       =!!!!==!=;;~..       
+         ~::~~-,..          
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                  $$*!;     
+                $$#*==:     
+              @$#*!!=;,     
+        @@@@@$##!!==:-.     
+        $@@$$$!!=;;~..      
+        ;#=!!==;:~..        
+         -:::~-,..          
+                            
+~
+                            
+                            
+                            
+                            
+                   ki       
+                 $*!=-      
+               $#*!!=,      
+             $##*!!=~.      
+          @@$$*!!==~..      
+         $$$$!!=;:~..       
+         ##!!=;:~,..        
+          :::--...          
+                            
+~
+                            
+                            
+                            
+                            
+                iiie        
+               #*!=~.       
+              #*!!=~.       
+             #*!==:-.       
+           ##!!=;:-.        
+          ##*!=::,..        
+          #*=;:~,..         
+           :~-,..           
+                            
+~
+                            
+                            
+                            
+                            
+              hiif          
+             **!=:-         
+            **!!=:-         
+            *!==;~,         
+           *!=;;~-.         
+           *=;::,,.         
+           =;~~,..          
+           ~--...           
+                            
+~
+                            
+                            
+                            
+                            
+             !!;            
+            *!=:-           
+           !!!=:~.          
+           !==;~-.          
+           =;;:-,.          
+           ;;:~,,.          
+           ::~-...          
+            -,...           
+                            
+~
+                            
+                            
+                            
+                            
+           hffa             
+          !=;:~.            
+          !=;:~-.           
+          ==::~-.           
+          ;;:~~-..          
+          ;:~--,..          
+           ~~-,...          
+            ,,....          
+                            
+~
+                            
+                            
+                            
+                            
+         igfa               
+        =!=;:-              
+        ===;:~,             
+        ==;::~-,            
+         ;;::~-,,-          
+         ::~~--,,--         
+          ~--,,,..,         
+            ,.....          
+                            
+~
+                            
+                            
+                            
+                            
+        hf                  
+       !==;~                
+       ==;;:~-              
+       ==;;::~~~            
+       :;;:::~~~~:#         
+        ~~~~~~--~~~~        
+         ------,,,-,        
+           ........         
+                            
+~
+                            
+                            
+                            
+                            
+                            
+      !!=;~                 
+      !===;:~               
+      ====;;:::             
+      :;;;;::::::=**!       
+       ~~::::~~::::;:       
+         ----~---,,~.       
+           .........        
+                            
+~
+                            
+                            
+                            
+                            
+                            
+     ii=:                   
+     !!!==;                 
+     =!====;;;      lk      
+     :;==;;;;;;==!***=      
+      -~:;;;::::;;;=;,      
+        ,-~~~~~~----,.      
+           ...,,,...        
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+    !**!!=                  
+    =!!!!!!!!        ki     
+     =!=====!!!!!****!:     
+      :;==;;;;;;!=!!:-.     
+       ,-~::::::~~~~-,      
+          ...,,,,,..        
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+    ***!-                   
+    !!******         @@c    
+    ;!==!!!*****#####*=-    
+     ~=============;:~-,    
+       ,:;;;;;:;::~~~~.     
+          ..,,---,..        
+                            
+~
+                            
+                            
+                            
+                            
+                            
+                            
+     **                ki   
+    *#####*=       $@@@#d   
+    !!!**######$$$$##*=~    
+     =!!====!!!!!==;;~~~    
+       ~;;===;;;;;:::-.     
+          ..,---,,..        
+                            
+'@
+$POUCH = @'
+██████╗  ██████╗ ██╗   ██╗ ██████╗██╗  ██╗
+██╔══██╗██╔═══██╗██║   ██║██╔════╝██║  ██║
+██████╔╝██║   ██║██║   ██║██║     ███████║
+██╔═══╝ ██║   ██║██║   ██║██║     ██╔══██║
+██║     ╚██████╔╝╚██████╔╝╚██████╗██║  ██║
+╚═╝      ╚═════╝  ╚═════╝  ╚═════╝╚═╝  ╚═╝
+
+███╗   ███╗ ██████╗ ███╗   ██╗██╗  ██╗███████╗██╗   ██╗
+████╗ ████║██╔═══██╗████╗  ██║██║ ██╔╝██╔════╝╚██╗ ██╔╝
+██╔████╔██║██║   ██║██╔██╗ ██║█████╔╝ █████╗   ╚████╔╝
+██║╚██╔╝██║██║   ██║██║╚██╗██║██╔═██╗ ██╔══╝    ╚██╔╝
+██║ ╚═╝ ██║╚██████╔╝██║ ╚████║██║  ██╗███████╗   ██║
+╚═╝     ╚═╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝  ╚═╝╚══════╝   ╚═╝
+'@
+$ALTYAZI1 = '♥ Punch''ın anısına'
+$ALTYAZI2 = '  ·  taşınabilir Claude Code'
+$MUZ_SUTUN = 2
+$MUZ_GEN = 28
+$YAZI_SUTUN = $MUZ_SUTUN + $MUZ_GEN + 3
+
+# Mesajlar: [+] tamam, [*] bilgi, [!] uyarı, [x] hata
+$MESAJ_RENK = @{ '+' = @(80, 250, 123, 'Green'); '*' = @(90, 200, 255, 'Cyan'); '!' = @(255, 200, 60, 'Yellow'); 'x' = @(255, 85, 85, 'Red') }
+function Mesaj([string]$t, [string]$m) {
+    $r = $MESAJ_RENK[$t]
+    if ($VT) { Write-Host (' ' + (Renk $r[0] $r[1] $r[2]) + "[$t]" + $R0 + ' ' + $m) }
+    else { Write-Host " [$t] " -ForegroundColor $r[3] -NoNewline; Write-Host $m }
+}
+function Baslik([string]$m) {
+    Write-Host ''
+    $cizgi = '═' * [math]::Max(3, 40 - $m.Length)
+    if ($VT) { $c = Renk 90 200 255; Write-Host (" $c══[ $R0$m$c ]$cizgi$R0") }
+    else { Write-Host " ══[ $m ]$cizgi" -ForegroundColor Cyan }
+}
+
+# Büyük yazı: dolu bloklar parlak (yeşilden maviye geçiş), çerçeve çizgileri gölge rengi
+function Gecis([double]$t) { Renk 0 ([int](255 - 70 * $t)) ([int](150 + 105 * $t)) }
+function YaziBoya([string]$s, [string]$ana) {
+    $golge = Renk 38 96 88
+    $sb = New-Object Text.StringBuilder
+    $son = ''
+    foreach ($ch in $s.ToCharArray()) {
+        if ('█▀▄'.IndexOf($ch) -ge 0) { $k = $ana } elseif ($ch -eq ' ') { $k = $son } else { $k = $golge }
+        if ($k -ne $son) { [void]$sb.Append($k); $son = $k }
+        [void]$sb.Append($ch)
+    }
+    $sb.ToString() + $R0
+}
+
+# Her kare bir kez hazırlanır: imleci sakla, üst köşeye renkli çiz, imleci geri getir.
+# Kare tek parça yazıldığı için alttaki yazılarla karışmaz.
+function MuzKareleri {
+    $ramp = '.,-~:;=!*#$@'; $uc = 'abcdefghijkl'
+    $sari = @(); $kahve = @()
+    for ($i = 0; $i -lt 12; $i++) {
+        $t = $i / 11
+        $sari += Renk ([int](120 + 135 * $t)) ([int](90 + 150 * $t)) ([int](120 * $t))
+        $kahve += Renk ([int](85 + 90 * $t)) ([int](55 + 70 * $t)) ([int](25 + 45 * $t))
+    }
+    $liste = New-Object System.Collections.Generic.List[byte[]]
+    foreach ($kare in (($MUZ -replace "`r", '') -split "`n~`n")) {
+        $sb = New-Object Text.StringBuilder
+        [void]$sb.Append("$($E)7$E[?25l")
+        $satirlar = $kare -split "`n"
+        for ($y = 0; $y -lt $satirlar.Count; $y++) {
+            [void]$sb.Append("$E[$($y + 1);$($MUZ_SUTUN)H")
+            $son = ''
+            foreach ($ch in $satirlar[$y].PadRight($MUZ_GEN).ToCharArray()) {
+                if ($ch -eq ' ') { [void]$sb.Append(' '); continue }
+                $i = $ramp.IndexOf($ch)
+                if ($i -ge 0) { $k = $sari[$i] } else { $i = [math]::Max(0, $uc.IndexOf($ch)); $k = $kahve[$i]; $ch = $ramp[$i] }
+                if ($k -ne $son) { [void]$sb.Append($k); $son = $k }
+                [void]$sb.Append($ch)
+            }
+        }
+        [void]$sb.Append("$R0$($E)8$E[?25h")
+        $liste.Add([Text.Encoding]::ASCII.GetBytes($sb.ToString()))
+    }
+    $liste.ToArray()
+}
+
+# Muz arka planda döner; kurulum adımları onu beklemez.
+$animDurum = [hashtable]::Synchronized(@{ Calis = $true })
+$animPs = $null
+$animIs = $null
+function AnimasyonBaslat {
+    $kareler = MuzKareleri
+    $rs = [runspacefactory]::CreateRunspace(); $rs.Open()
+    $script:animPs = [powershell]::Create(); $script:animPs.Runspace = $rs
+    [void]$script:animPs.AddScript({
+        param($durum, $kareler)
+        $out = [Console]::OpenStandardOutput()
+        $i = 0
+        while ($durum.Calis) {
+            $b = $kareler[$i % $kareler.Count]
+            $out.Write($b, 0, $b.Length); $out.Flush()
+            $i++
+            Start-Sleep -Milliseconds 90
+        }
+    }).AddArgument($animDurum).AddArgument($kareler)
+    $script:animIs = $script:animPs.BeginInvoke()
+}
+function AnimasyonDurdur {
+    if ($script:animPs) {
+        $animDurum.Calis = $false
+        try { [void]$script:animPs.EndInvoke($script:animIs) } catch {}
+        try { $script:animPs.Runspace.Close(); $script:animPs.Dispose() } catch {}
+        $script:animPs = $null
+    }
+}
+
+# Başlığı çizer; pencere uygunsa onu en üstte sabitler ve muzu döndürür.
+function EkranAc {
+    if ($VT -and $etkilesimli) {
+        if ([Console]::WindowWidth -lt 100 -or [Console]::WindowHeight -lt 34) {
+            try { [Console]::SetWindowSize([math]::Min(120, [Console]::LargestWindowWidth), [math]::Min(38, [Console]::LargestWindowHeight)) } catch {}
+        }
+        $yazi = $POUCH -split "`r?`n"
+        if ([Console]::WindowWidth -ge ($YAZI_SUTUN + 58) -and [Console]::WindowHeight -ge ($yazi.Count + 12)) {
+            Write-Host "$E[2J$E[3J$E[H" -NoNewline
+            for ($i = 0; $i -lt $yazi.Count; $i++) {
+                $t = ''
+                if ($yazi[$i].Trim()) { $t = YaziBoya $yazi[$i] (Gecis ($i / ($yazi.Count - 1))) }
+                Write-Host ((' ' * ($YAZI_SUTUN - 1)) + $t)
+            }
+            Write-Host ((' ' * ($YAZI_SUTUN - 1)) + (Renk 242 140 160) + $ALTYAZI1 + (Renk 120 120 120) + $ALTYAZI2 + $R0)
+            Write-Host ((Renk 60 60 60) + ('─' * ([Console]::WindowWidth - 1)) + $R0)
+            Write-Host ("$E[{0};{1}r$E[{0};1H" -f ($yazi.Count + 3), [Console]::WindowHeight) -NoNewline
+            $script:sabitBaslik = $true
+            AnimasyonBaslat
+            return
+        }
+    }
+    if ($etkilesimli) { Clear-Host }
+    Write-Host ''
+    Write-Host '  POUCH MONKEY  -  taşınabilir Claude Code kurulumu' -ForegroundColor Green
+    Write-Host '  Punch''ın anısına' -ForegroundColor Magenta
+}
+# Muzu durdurur, sabit alanı kaldırır; ekrandaki yazılar yerinde kalır.
+# Önce altta iki boş satır açılır: sonra gelen "bir tuşa basın" satırı tüm ekranı
+# kaydırıp logonun üst satırını silmesin.
+$sabitBaslik = $false
+function EkranKapat {
+    AnimasyonDurdur
+    if ($script:sabitBaslik) {
+        Write-Host ''; Write-Host ''
+        Write-Host "$E[2A$($E)7$E[r$($E)8$R0$E[?25h" -NoNewline
+        $script:sabitBaslik = $false
+    }
+}
+
 # İndirmeler önce bilgisayarın kendi geçici klasörüne (hızlı disk) yapılır, orada doğrulanır,
 # sonra sürücüye tek seferde taşınır. Windows USB belleklerde yazma önbelleğini kapattığı için
 # doğrudan belleğe parça parça indirmek çok yavaş olabiliyor. Geçici klasör sonda silinir.
@@ -51,7 +722,7 @@ function Indir([string]$url, [string]$dosya) {
         $ok = ($LASTEXITCODE -eq 0) -and (Test-Path $dosya)
         $ErrorActionPreference = $eap
         if ($ok) { return }
-        Yaz 'curl ile indirilemedi, başka yöntemle deneniyor...' 'Yellow'
+        Mesaj '!' 'curl ile indirilemedi, başka yöntemle deneniyor...'
         Remove-Item $dosya -Force -ErrorAction SilentlyContinue
     }
     (New-Object Net.WebClient).DownloadFile($url, $dosya)
@@ -66,14 +737,16 @@ function IlerlemeCiz([long]$bitti, [long]$toplam, [datetime]$bas, [int]$tamam, [
     # Çok sayıda küçük dosyada süreyi dosya sayısı belirler; ikisinin ortalaması daha doğru tahmin verir.
     if ($sayi -gt 1) { $oran = ($oran + $tamam / $sayi) / 2 }
     $dolu = [int][math]::Floor($oran * 30)
-    $s = '  [' + ('#' * $dolu) + ('-' * (30 - $dolu)) + ']' + (' {0,3}%  {1}/{2} MB' -f [int][math]::Floor($oran * 100), [int][math]::Round($bitti / 1MB), [int][math]::Round($toplam / 1MB))
+    $s = ' {0,3}%  {1}/{2} MB' -f [int][math]::Floor($oran * 100), [int][math]::Round($bitti / 1MB), [int][math]::Round($toplam / 1MB)
     if ($sayi -gt 1) { $s += "  $tamam/$sayi dosya" }
     $sn = ((Get-Date) - $bas).TotalSeconds
     if ($sn -gt 1) { $s += ('  {0:0.0} MB/sn' -f ($bitti / 1MB / $sn)) }
     if ($sn -gt 3 -and $oran -gt 0.01 -and $oran -lt 1) { $s += '  kalan ~' + (SureYaz ($sn * (1 - $oran) / $oran)) }
+    if ($VT) { $cubuk = '  ' + (Renk 80 250 123) + ('█' * $dolu) + (Renk 60 60 60) + ('░' * (30 - $dolu)) + $R0; $cubukGen = 32 }
+    else { $cubuk = '  [' + ('#' * $dolu) + ('-' * (30 - $dolu)) + ']'; $cubukGen = 34 }
     $w = 0; try { $w = [Console]::WindowWidth - 1 } catch {}
-    if ($w -gt 20 -and $s.Length -gt $w) { $s = $s.Substring(0, $w) }
-    Write-Host ("`r" + $s.PadRight([math]::Max($w, $s.Length))) -NoNewline
+    if ($w -gt 40 -and ($cubukGen + $s.Length) -gt $w) { $s = $s.Substring(0, $w - $cubukGen) }
+    Write-Host ("`r" + $cubuk + $s + (' ' * [math]::Max(0, $w - $cubukGen - $s.Length))) -NoNewline
 }
 # Bir dosyayı ya da klasörün tamamını ilerleme çubuğu göstererek kopyalar.
 function Kopyala([string]$kaynak, [string]$hedef) {
@@ -126,7 +799,6 @@ function Tasi([string]$kaynak, [string]$hedef) {
 }
 
 function Yaz([string]$m, [string]$renk = 'Gray') { Write-Host $m -ForegroundColor $renk }
-function Baslik([string]$m) { Write-Host ''; Write-Host "== $m ==" -ForegroundColor Cyan }
 function Sor([string]$soru) {
     if (-not $etkilesimli) { return $true }
     while ($true) {
@@ -187,7 +859,7 @@ exit /b 0
 $BASLAT_BAT = @'
 @echo off
 setlocal EnableExtensions
-title Claude Code - tasinabilir
+title Pouch Monkey - Claude Code
 call "%~dp0araclar\ortam.bat" || goto :hata
 
 rem Calisma klasoru: ustune surukle-birak > secim penceresi > buradaki "calisma"
@@ -202,6 +874,7 @@ if not defined WORK set "WORK=%R%\calisma"
 :basla
 cd /d "%WORK%" || (echo Klasore girilemedi: "%WORK%" & pause & exit /b 1)
 cls
+if exist "%R%\araclar\logo.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%R%\araclar\logo.ps1"
 echo.
 echo   Claude Code (tasinabilir) - hesap ve ayarlar bu surucude.
 echo   Calisma klasoru: %CD%
@@ -225,8 +898,11 @@ exit /b 1
 $GUNCELLE_BAT = @'
 @echo off
 setlocal EnableExtensions
-title Claude Code - guncelleme
+title Pouch Monkey - guncelleme
 call "%~dp0araclar\ortam.bat" || goto :son
+cls
+if exist "%R%\araclar\logo.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%R%\araclar\logo.ps1"
+echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%R%\araclar\guncelle.ps1"
 :son
 echo.
@@ -320,6 +996,69 @@ finally {
 }
 '@
 
+$LOGO_PS1 = @'
+# Pouch Monkey acilis logosu - Punch'in anisina.
+# Baslat.bat ve Guncelle.bat cagirir: muz bir tur doner, sonra pencere normal devam eder.
+# Renkli cizimi desteklemeyen ya da dar pencerede sade yazi basar.
+try {
+    $E = [char]27; $R0 = "$E[0m"
+    $vt = $Host.UI.SupportsVirtualTerminal -and -not [Console]::IsOutputRedirected
+    $yazi = @([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'pouch.txt'), [Text.Encoding]::UTF8) -split "`r?`n")
+    if (-not $vt -or [Console]::WindowWidth -lt 92 -or $yazi.Count -lt 15) {
+        Write-Host ''
+        Write-Host '  POUCH MONKEY  -  tasinabilir Claude Code' -ForegroundColor Green
+        return
+    }
+    function Renk([int]$r, [int]$g, [int]$b) { "$E[38;2;$r;$g;${b}m" }
+    $blok = [string][char]0x2588 + [char]0x2580 + [char]0x2584
+    $golge = Renk 38 96 88
+    Write-Host "$E[2J$E[3J$E[H" -NoNewline
+    for ($i = 0; $i -lt 13; $i++) {
+        $ana = Renk 0 ([int](255 - 70 * $i / 12)) ([int](150 + 105 * $i / 12))
+        $sb = New-Object Text.StringBuilder
+        [void]$sb.Append(' ' * 32)
+        $son = ''
+        foreach ($ch in $yazi[$i].ToCharArray()) {
+            if ($blok.IndexOf($ch) -ge 0) { $k = $ana } elseif ($ch -eq ' ') { $k = $son } else { $k = $golge }
+            if ($k -ne $son) { [void]$sb.Append($k); $son = $k }
+            [void]$sb.Append($ch)
+        }
+        Write-Host ($sb.ToString() + $R0)
+    }
+    Write-Host ((' ' * 32) + (Renk 242 140 160) + $yazi[13] + (Renk 120 120 120) + $yazi[14] + $R0)
+    Write-Host ((Renk 60 60 60) + ([string][char]0x2500 * ([Console]::WindowWidth - 1)) + $R0)
+
+    $ramp = '.,-~:;=!*#$@'; $uc = 'abcdefghijkl'
+    $sari = @(); $kahve = @()
+    for ($i = 0; $i -lt 12; $i++) {
+        $t = $i / 11
+        $sari += Renk ([int](120 + 135 * $t)) ([int](90 + 150 * $t)) ([int](120 * $t))
+        $kahve += Renk ([int](85 + 90 * $t)) ([int](55 + 70 * $t)) ([int](25 + 45 * $t))
+    }
+    $kareler = @(([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'muz.txt')) -replace "`r", '') -split "`n~`n")
+    foreach ($n in (@(0..($kareler.Count - 1)) + 0)) {
+        $sb = New-Object Text.StringBuilder
+        [void]$sb.Append("$($E)7$E[?25l")
+        $satirlar = $kareler[$n] -split "`n"
+        for ($y = 0; $y -lt $satirlar.Count; $y++) {
+            [void]$sb.Append("$E[$($y + 1);2H")
+            $son = ''
+            foreach ($ch in $satirlar[$y].PadRight(28).ToCharArray()) {
+                if ($ch -eq ' ') { [void]$sb.Append(' '); continue }
+                $i = $ramp.IndexOf($ch)
+                if ($i -ge 0) { $k = $sari[$i] } else { $i = [math]::Max(0, $uc.IndexOf($ch)); $k = $kahve[$i]; $ch = $ramp[$i] }
+                if ($k -ne $son) { [void]$sb.Append($k); $son = $k }
+                [void]$sb.Append($ch)
+            }
+        }
+        [void]$sb.Append("$R0$($E)8$E[?25h")
+        Write-Host $sb.ToString() -NoNewline
+        Start-Sleep -Milliseconds 55
+    }
+}
+catch { Write-Host "$R0" -NoNewline }
+'@
+
 $BENIOKU_TXT = @'
 TAŞINABİLİR CLAUDE CODE
 =======================
@@ -375,13 +1114,11 @@ DİKKAT
 $kod = 0
 $tmpdir = $null
 try {
-    if ($etkilesimli) { Clear-Host }
+    EkranAc
     Write-Host ''
-    Write-Host '  TAŞINABİLİR CLAUDE CODE - KURULUM' -ForegroundColor Cyan
-    Write-Host '  Claude Code''u USB belleğe / harici diske kurar. Taktığın her Windows'
-    Write-Host '  bilgisayarda kendi hesabınla çalışır; çıkarınca bilgisayarda ayar ya da'
-    Write-Host '  giriş bilgisi kalmaz.'
-    Write-Host '  (Resmi bir Anthropic ürünü değildir. Programlar resmi kaynaklardan indirilir.)' -ForegroundColor DarkGray
+    Yaz '  Claude Code''u USB belleğe / harici diske kurar. Taktığın her Windows bilgisayarda kendi'
+    Yaz '  hesabınla çalışır; çıkarınca bilgisayarda ayar ya da giriş bilgisi kalmaz.'
+    Yaz '  (Resmi bir Anthropic ürünü değildir. Programlar resmi kaynaklardan indirilir.)' 'DarkGray'
 
     if (-not [Environment]::Is64BitOperatingSystem) { throw '64-bit Windows gerekiyor.' }
 
@@ -404,11 +1141,11 @@ try {
         })
         if ($liste.Count -eq 0) { throw 'Kurulabilecek sürücü bulunamadı. USB belleği/diski takıp tekrar dene.' }
         $liste | Format-Table -AutoSize | Out-String | Write-Host
-        Yaz '"Baglanti" sütununda USB yazanlar takılıp çıkarılabilen sürücülerdir.' 'DarkGray'
+        Yaz '    "Baglanti" sütununda USB yazanlar takılıp çıkarılabilen sürücülerdir.' 'DarkGray'
         while ($true) {
-            $h = (Read-Host 'Kurulacak sürücünün harfini yaz (örnek: E)').Trim().TrimEnd(':').ToUpperInvariant()
+            $h = (Read-Host ' [?] Kurulacak sürücünün harfini yaz (örnek: E)').Trim().TrimEnd(':').ToUpperInvariant()
             if ($h -and ($liste | Where-Object { $_.Harf -eq "$($h):" })) { break }
-            Yaz 'Listede olmayan bir harf yazdın, tekrar dene.' 'Yellow'
+            Mesaj '!' 'Listede olmayan bir harf yazdın, tekrar dene.'
         }
         $hedef = "$($h):\ClaudeTasinabilir"
     }
@@ -422,12 +1159,12 @@ try {
     if (-not $varOlan -and $surucu.Free -lt 1.5GB) { throw 'Sürücüde yeterli boş yer yok (en az 1,5 GB gerekiyor).' }
 
     Baslik 'Özet'
-    Yaz "Kurulum yeri : $hedef" 'White'
-    if ($varOlan) { Yaz 'Bu klasörde zaten kurulum var: program ve başlatıcılar yenilenecek, giriş bilgin ve ayarların (home klasörü) korunacak.' 'Yellow' }
-    Yaz 'İndirilecekler:'
-    Yaz '  - Claude Code  (yaklaşık 300 MB)  kaynak: downloads.claude.ai'
-    Yaz '  - PortableGit  (yaklaşık 65 MB)   kaynak: github.com/git-for-windows'
-    if (-not (Sor 'Devam edilsin mi?')) { Yaz 'İptal edildi, hiçbir şey değiştirilmedi.' 'Yellow'; return }
+    Mesaj '*' "Kurulum yeri: $hedef"
+    if ($varOlan) { Mesaj '!' 'Bu klasörde zaten kurulum var: program ve başlatıcılar yenilenecek, giriş bilgin ve ayarların (home klasörü) korunacak.' }
+    Mesaj '*' 'İndirilecekler:'
+    Yaz '      - Claude Code  (yaklaşık 300 MB)  kaynak: downloads.claude.ai'
+    Yaz '      - PortableGit  (yaklaşık 65 MB)   kaynak: github.com/git-for-windows'
+    if (-not (Sor ' [?] Devam edilsin mi?')) { Mesaj '!' 'İptal edildi, hiçbir şey değiştirilmedi.'; return }
 
     foreach ($d in 'bin','araclar','calisma','home\.claude','home\AppData\Roaming','home\AppData\Local','temp') {
         New-Item -ItemType Directory -Force (Join-Path $hedef $d) | Out-Null
@@ -439,7 +1176,7 @@ try {
     if ($yerelBos -ge 1.5GB) {
         $tmpdir = Join-Path $YEREL_TEMP ('tasinabilir-claude-' + [guid]::NewGuid().ToString('N'))
     } else {
-        Yaz 'Bilgisayarda geçici dosyalar için yeterli yer yok; doğrudan sürücüye indirilecek (daha yavaş).' 'Yellow'
+        Mesaj '!' 'Bilgisayarda geçici dosyalar için yeterli yer yok; doğrudan sürücüye indirilecek (daha yavaş).'
         $tmpdir = Join-Path $hedef 'temp\kurulum'
     }
     New-Item -ItemType Directory -Force $tmpdir | Out-Null
@@ -463,17 +1200,18 @@ try {
     $mevcut = ''
     if (Test-Path $bin) { try { $mevcut = ((& $bin --version) -split ' ')[0] } catch {} }
     if ($mevcut -eq $ver) {
-        Yaz "Claude Code zaten en yeni sürümde ($ver)." 'Green'
+        Mesaj '+' "Claude Code zaten en yeni sürümde ($ver)."
     } else {
         $sum = (Invoke-RestMethod "$base/$ver/manifest.json").platforms.'win32-x64'.checksum
         if (-not $sum) { throw 'Claude Code doğrulama bilgisi alınamadı.' }
-        Yaz "Claude Code $ver indiriliyor (yaklaşık 300 MB)..."
+        Mesaj '*' "Claude Code $ver indiriliyor (yaklaşık 300 MB)..."
         $yeni = Join-Path $tmpdir 'claude.exe'
         Indir "$base/$ver/win32-x64/claude.exe" $yeni
         if ((Get-FileHash $yeni -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sum) { throw 'İndirilen Claude Code dosyası doğrulanamadı (SHA256 tutmuyor).' }
         $imza = Get-AuthenticodeSignature $yeni
         if ($imza.Status -ne 'Valid' -or $imza.SignerCertificate.Subject -notmatch 'Anthropic') { throw 'Claude Code dosyasının dijital imzası geçerli değil.' }
-        Yaz 'Doğrulandı, sürücüye kopyalanıyor...'
+        Mesaj '+' 'SHA256 ve Anthropic imzası doğrulandı.'
+        Mesaj '*' 'Sürücüye kopyalanıyor...'
         $binYeni = "$bin.yeni"
         Tasi $yeni $binYeni
         try {
@@ -483,7 +1221,7 @@ try {
             Remove-Item $binYeni -Force -ErrorAction SilentlyContinue
             throw 'Eski claude.exe değiştirilemedi. Claude Code açıksa kapatıp kurulumu tekrar çalıştır.'
         }
-        Yaz "Claude Code $ver indirildi; SHA256 ve Anthropic imzası doğrulandı." 'Green'
+        Mesaj '+' "Claude Code $ver kuruldu."
     }
 
     # --- 2/4 PortableGit ---
@@ -491,10 +1229,10 @@ try {
     $gitDir = Join-Path $hedef 'git'
     $gitTamam = Join-Path $gitDir '.kurulum-tamam'
     if (Test-Path $gitTamam) {
-        Yaz 'Git zaten kurulu, atlanıyor.' 'Green'
+        Mesaj '+' 'Git zaten kurulu, atlanıyor.'
     } else {
         if (Test-Path $gitDir) {
-            Yaz 'Yarım kalmış ya da eski bir Git klasörü bulundu; silinip yeniden kurulacak.' 'Yellow'
+            Mesaj '!' 'Yarım kalmış ya da eski bir Git klasörü bulundu; silinip yeniden kurulacak.'
             Remove-Item $gitDir -Recurse -Force
         }
         $rel = Invoke-RestMethod 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers @{ 'User-Agent' = 'tasinabilir-claude-kurulum' }
@@ -507,31 +1245,35 @@ try {
             if ($satir -match '([0-9a-fA-F]{64})') { $gsum = $Matches[1].ToLowerInvariant() }
         }
         if (-not $gsum) { throw 'PortableGit doğrulama bilgisi bulunamadı.' }
-        Yaz "$($asset.name) indiriliyor ($([math]::Round($asset.size/1MB)) MB)..."
+        Mesaj '*' "$($asset.name) indiriliyor ($([math]::Round($asset.size/1MB)) MB)..."
         $gexe = Join-Path $tmpdir $asset.name
         Indir $asset.browser_download_url $gexe
         if ((Get-FileHash $gexe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $gsum) { throw 'İndirilen PortableGit dosyası doğrulanamadı (SHA256 tutmuyor).' }
         if ((Get-AuthenticodeSignature $gexe).Status -ne 'Valid') { throw 'PortableGit dosyasının dijital imzası geçerli değil.' }
-        Yaz 'Doğrulandı, açılıyor (yaklaşık 1 dakika, 7-Zip penceresi açılır)...'
+        Mesaj '+' 'SHA256 ve imza doğrulandı.'
+        Mesaj '*' 'Açılıyor (yaklaşık 1 dakika, 7-Zip penceresi açılır)...'
         $gitAcik = Join-Path $tmpdir 'git'
         $p = Start-Process -FilePath $gexe -ArgumentList "-o`"$gitAcik`"", '-y' -Wait -PassThru
         if ($p.ExitCode -ne 0 -or -not (Test-Path (Join-Path $gitAcik 'bin\bash.exe'))) { throw 'PortableGit açılamadı.' }
         Remove-Item $gexe -Force -ErrorAction SilentlyContinue
-        Yaz 'Sürücüye kopyalanıyor. Binlerce küçük dosya var: yavaş USB belleklerde 10-30 dakika sürebilir.'
+        Mesaj '*' 'Sürücüye kopyalanıyor. Binlerce küçük dosya var: yavaş USB belleklerde 10-30 dakika sürebilir.'
         Tasi $gitAcik $gitDir
         if (-not (Test-Path (Join-Path $gitDir 'bin\bash.exe'))) { throw 'Git sürücüye kopyalanamadı.' }
         [IO.File]::WriteAllText($gitTamam, "$($rel.tag_name)`r`n")
-        Yaz "Git $($rel.tag_name) kuruldu; SHA256 ve imza doğrulandı." 'Green'
+        Mesaj '+' "Git $($rel.tag_name) kuruldu."
     }
 
     # --- 3/4 Başlatıcılar ---
     Baslik '3/4 Başlatıcı dosyaları'
     DosyaYaz (Join-Path $hedef 'araclar\ortam.bat')     $ORTAM_BAT
     DosyaYaz (Join-Path $hedef 'araclar\guncelle.ps1')  $GUNCELLE_PS1
+    DosyaYaz (Join-Path $hedef 'araclar\logo.ps1')      $LOGO_PS1
+    DosyaYaz (Join-Path $hedef 'araclar\muz.txt')       $MUZ
+    DosyaYaz (Join-Path $hedef 'araclar\pouch.txt')     ($POUCH + "`n" + $ALTYAZI1 + "`n" + $ALTYAZI2) -Bom
     DosyaYaz (Join-Path $hedef 'Baslat.bat')            $BASLAT_BAT
     DosyaYaz (Join-Path $hedef 'Guncelle.bat')          $GUNCELLE_BAT
     DosyaYaz (Join-Path $hedef 'BENIOKU.txt')           $BENIOKU_TXT -Bom
-    Yaz 'Baslat.bat, Guncelle.bat, BENIOKU.txt ve yardımcı dosyalar yazıldı.' 'Green'
+    Mesaj '+' 'Baslat.bat, Guncelle.bat, BENIOKU.txt ve yardımcı dosyalar yazıldı.'
 
     # --- 4/4 Kontrol ---
     Baslik '4/4 Kontrol'
@@ -539,30 +1281,31 @@ try {
     if ($surum -notmatch '^\d+\.\d+\.\d+') { throw "Claude Code çalıştırılamadı: $surum" }
     $bash = (& (Join-Path $gitDir 'bin\bash.exe') --noprofile --norc -c 'echo ok') -join ''
     if ($bash -ne 'ok') { throw 'Git Bash çalıştırılamadı.' }
-    Yaz "Claude Code çalışıyor: $surum" 'Green'
-    Yaz 'Git Bash çalışıyor.' 'Green'
+    Mesaj '+' "Claude Code çalışıyor: $surum"
+    Mesaj '+' 'Git Bash çalışıyor.'
 
     Baslik 'KURULUM TAMAM'
-    Yaz "Klasör: $hedef" 'White'
+    Mesaj '+' "Klasör: $hedef"
     Yaz ''
-    Yaz 'Sonraki adımlar:' 'White'
-    Yaz ' 1. (Önerilir) Sürücüyü BitLocker ile şifrele - GİRİŞ YAPMADAN ÖNCE:'
-    Yaz '    Dosya Gezgini > sürücüye sağ tık > "BitLocker''ı aç" > "Parola kullan".'
-    Yaz '    Kurtarma anahtarını bu sürücüye değil, başka bir yere kaydet.'
-    Yaz '    (Windows Pro gerekir. Şifreli sürücüyü yalnızca Windows açabilir.)'
-    Yaz " 2. $hedef\Baslat.bat dosyasına çift tıkla."
-    Yaz ' 3. /login yaz ve "Claude account with subscription" seç.'
+    Yaz '  Sonraki adımlar:' 'White'
+    Yaz '   1. (Önerilir) Sürücüyü BitLocker ile şifrele - GİRİŞ YAPMADAN ÖNCE:'
+    Yaz '      Dosya Gezgini > sürücüye sağ tık > "BitLocker''ı aç" > "Parola kullan".'
+    Yaz '      Kurtarma anahtarını bu sürücüye değil, başka bir yere kaydet.'
+    Yaz '      (Windows Pro gerekir. Şifreli sürücüyü yalnızca Windows açabilir.)'
+    Yaz "   2. $hedef\Baslat.bat dosyasına çift tıkla."
+    Yaz '   3. /login yaz ve "Claude account with subscription" seç.'
     Yaz ''
-    Yaz 'Ayrıntılar BENIOKU.txt dosyasında.' 'DarkGray'
-    if ($etkilesimli -and (Sor 'Klasörü açayım mı?')) { Start-Process explorer.exe $hedef }
+    Yaz '  Ayrıntılar BENIOKU.txt dosyasında.' 'DarkGray'
+    if ($etkilesimli -and (Sor ' [?] Klasörü açayım mı?')) { Start-Process explorer.exe $hedef }
 }
 catch {
     Write-Host ''
-    Write-Host "HATA: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host 'Kurulum tamamlanamadı. İnternet bağlantını kontrol edip tekrar dene.' -ForegroundColor Red
+    Mesaj 'x' "HATA: $($_.Exception.Message)"
+    Mesaj 'x' 'Kurulum tamamlanamadı. İnternet bağlantını kontrol edip tekrar dene.'
     $kod = 1
 }
 finally {
+    EkranKapat
     if ($tmpdir -and (Test-Path $tmpdir)) { Remove-Item $tmpdir -Recurse -Force -ErrorAction SilentlyContinue }
 }
 exit $kod
