@@ -863,21 +863,29 @@ $BASLAT_BAT = @'
 @echo off
 setlocal EnableExtensions
 title Pouch Monkey - Claude Code
-call "%~dp0araclar\ortam.bat" || goto :hata
+if not exist "%~dp0bin\claude.exe" (
+  echo Claude programi bulunamadi: "%~dp0bin\claude.exe"
+  goto :hata
+)
 
 rem Calisma klasoru: ustune surukle-birak > secim penceresi > buradaki "calisma"
+rem Secim penceresi ve logo, ortam ayarlarindan ONCE acilir. Ortam kullanici klasorunu
+rem (USERPROFILE) bu surucuye yonlendiriyor; bircok bilgisayarda Masaustu gibi klasorler
+rem buna gore surucude aranip bulunamadigi icin pencere bozuluyordu.
 set "WORK="
 if not "%~1"=="" if exist "%~1\" set "WORK=%~f1"
-if defined WORK goto :basla
+if defined WORK goto :logo
 
 chcp 65001 >nul
-for /f "usebackq delims=" %%F in (`powershell -NoProfile -STA -Command "[Console]::OutputEncoding=(New-Object Text.UTF8Encoding $false); Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='Claude hangi klasorde calissin?   (Iptal = surucudeki calisma klasoru)'; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true}; if($d.ShowDialog($o) -eq 'OK'){$d.SelectedPath}"`) do set "WORK=%%F"
-if not defined WORK set "WORK=%R%\calisma"
+for /f "usebackq delims=" %%F in (`powershell -NoProfile -STA -Command "[Console]::OutputEncoding=(New-Object Text.UTF8Encoding $false); Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='Claude hangi klasorde calissin?   (Iptal = surucudeki calisma klasoru)'; $o=New-Object System.Windows.Forms.Form -Property @{TopMost=$true;Opacity=0;ShowInTaskbar=$false;Width=1;Height=1;StartPosition='Manual';Location=(New-Object System.Drawing.Point -32000,-32000)}; $o.Show(); $o.Activate(); try { if($d.ShowDialog($o) -eq 'OK'){$d.SelectedPath} } finally { $o.Close() }"`) do set "WORK=%%F"
 
-:basla
-cd /d "%WORK%" || (echo Klasore girilemedi: "%WORK%" & pause & exit /b 1)
+:logo
 cls
-if exist "%R%\araclar\logo.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%R%\araclar\logo.ps1"
+if exist "%~dp0araclar\logo.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0araclar\logo.ps1"
+
+call "%~dp0araclar\ortam.bat" || goto :hata
+if not defined WORK set "WORK=%R%\calisma"
+cd /d "%WORK%" || (echo Klasore girilemedi: "%WORK%" & pause & exit /b 1)
 echo.
 echo   Claude Code (tasinabilir) - hesap ve ayarlar bu surucude.
 echo   Calisma klasoru: %CD%
@@ -902,9 +910,9 @@ $GUNCELLE_BAT = @'
 @echo off
 setlocal EnableExtensions
 title Pouch Monkey - guncelleme
-call "%~dp0araclar\ortam.bat" || goto :son
 cls
-if exist "%R%\araclar\logo.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%R%\araclar\logo.ps1"
+if exist "%~dp0araclar\logo.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0araclar\logo.ps1"
+call "%~dp0araclar\ortam.bat" || goto :son
 echo.
 powershell -NoProfile -ExecutionPolicy Bypass -File "%R%\araclar\guncelle.ps1"
 :son
